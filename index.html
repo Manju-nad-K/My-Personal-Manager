@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Personal Manager</title>
+
+<style>
+    body {
+        margin: 0;
+        font-family: Arial;
+        background: #f5f5f5;
+    }
+
+    header {
+        background: #0056ff;
+        padding: 15px;
+        color: white;
+        text-align: center;
+        font-size: 22px;
+        font-weight: bold;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+
+    #addSectionBtn {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #0056ff;
+        color: white;
+        border: none;
+        padding: 15px 18px;
+        border-radius: 50%;
+        font-size: 22px;
+        cursor: pointer;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+
+    .section {
+        background: white;
+        margin: 15px;
+        padding: 15px;
+        border-radius: 10px;
+        border-left: 5px solid #0056ff;
+    }
+
+    .section-header {
+        display: flex;
+        justify-content: space-between;
+        font-size: 20px;
+        margin-bottom: 10px;
+        font-weight: bold;
+    }
+
+    .item {
+        background: #e9e9e9;
+        margin-top: 8px;
+        padding: 10px;
+        border-radius: 6px;
+        position: relative;
+    }
+
+    .delete-item-btn {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        background: red;
+        color: white;
+        border: none;
+        padding: 3px 6px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 11px;
+    }
+
+    .item img {
+        max-width: 150px;
+        border-radius: 8px;
+        cursor: pointer;
+        display: block;
+        margin-top: 5px;
+    }
+
+    .copy-btn,
+    .copy-img-btn {
+        background: #ddd;
+        border: none;
+        padding: 4px 7px;
+        font-size: 11px;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-top: 5px;
+        display: inline-block;
+    }
+
+    /* Input box */
+    .input-box {
+        display: flex;
+        margin-top: 10px;
+        gap: 5px;
+    }
+
+    .input-box input {
+        flex: 1;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        font-size: 15px;
+        outline: none;
+        background: #fff;
+        box-shadow: inset 0 0 4px rgba(0,0,0,0.1);
+    }
+
+    .input-box button {
+        padding: 10px 16px;
+        background: #0056ff;
+        color: white;
+        border-radius: 8px;
+        cursor: pointer;
+        border: none;
+    }
+
+    /* Full screen image */
+    #imgPopup {
+        display: none;
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.8);
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+    }
+
+    #imgPopup img {
+        max-width: 90%;
+        max-height: 90%;
+        border-radius: 10px;
+    }
+
+</style>
+</head>
+
+<body>
+
+<header>My Personal Manager</header>
+
+<div id="sectionsContainer"></div>
+
+<button id="addSectionBtn">+</button>
+<input type="file" id="imageInput" accept="image/*" style="display:none;">
+
+<!-- Full screen image preview -->
+<div id="imgPopup" onclick="this.style.display='none'">
+    <img id="popupImg">
+</div>
+
+<script>
+    const container = document.getElementById("sectionsContainer");
+    const imageInput = document.getElementById("imageInput");
+
+    let data = JSON.parse(localStorage.getItem("mySections")) || [];
+    let activeSection = null;
+
+    function save() {
+        localStorage.setItem("mySections", JSON.stringify(data));
+    }
+
+    function escapeHTML(text) {
+        return text
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function render() {
+        container.innerHTML = "";
+
+        data.forEach((sec, i) => {
+            let section = document.createElement("div");
+            section.className = "section";
+
+            let itemsHTML = sec.items.map((item, j) => {
+
+                if (item.type === "text") {
+                    return `
+                        <div class="item">
+                            <button class="delete-item-btn" onclick="deleteItem(${i}, ${j})">X</button>
+                            <pre style="white-space:pre-wrap; font-family:inherit;">${item.value}</pre>
+                            <button class="copy-btn" onclick="copyText('${item.value.replace(/'/g, "\\'")}')">Copy</button>
+                        </div>
+                    `;
+                }
+
+                if (item.type === "image") {
+                    return `
+                        <div class="item">
+                            <button class="delete-item-btn" onclick="deleteItem(${i}, ${j})">X</button>
+                            <img src="${item.value}" onclick="openImage('${item.value}')">
+                            <button class="copy-img-btn" onclick="copyImage('${item.value}')">Copy Image</button>
+                        </div>
+                    `;
+                }
+            }).join("");
+
+            section.innerHTML = `
+                <div class="section-header">
+                    <span>${sec.name}</span>
+                    <button class="btn-small delete-btn" onclick="deleteSection(${i})">X</button>
+                </div>
+
+                <div id="items-${i}">
+                    ${itemsHTML}
+                </div>
+
+                <div class="input-box">
+                    <input type="text" id="input-${i}" placeholder="Type your note...">
+                    <button onclick="addText(${i})">Add</button>
+                </div>
+
+                <button class="btn-small" onclick="triggerImageUpload(${i})">Add Image</button>
+            `;
+
+            container.appendChild(section);
+        });
+    }
+
+    function addSection() {
+        const name = prompt("Enter Section Name:");
+        if (!name) return;
+
+        data.push({ name, items: [] });
+        save();
+        render();
+    }
+
+    function deleteSection(i) {
+        if (!confirm("Delete entire section?")) return;
+        data.splice(i, 1);
+        save();
+        render();
+    }
+
+    function deleteItem(sectionIndex, itemIndex) {
+        data[sectionIndex].items.splice(itemIndex, 1);
+        save();
+        render();
+    }
+
+    function addText(i) {
+        const input = document.getElementById("input-" + i);
+        let text = input.value.trim();
+        if (!text) return;
+
+        text = escapeHTML(text);
+
+        data[i].items.push({ type: "text", value: text });
+        input.value = "";
+        save();
+        render();
+    }
+
+    function triggerImageUpload(i) {
+        activeSection = i;
+        imageInput.click();
+    }
+
+    imageInput.addEventListener("change", function () {
+        if (!imageInput.files.length) return;
+
+        const file = imageInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = e => {
+            data[activeSection].items.push({ type: "image", value: e.target.result });
+            save();
+            render();
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    // Paste image support
+    document.addEventListener("paste", event => {
+        const items = event.clipboardData.items;
+
+        for (const item of items) {
+            if (item.type.includes("image")) {
+                const file = item.getAsFile();
+                const reader = new FileReader();
+
+                reader.onload = e => {
+                    if (activeSection === null) {
+                        alert("Click Add Image first!");
+                        return;
+                    }
+                    data[activeSection].items.push({ type: "image", value: e.target.result });
+                    save();
+                    render();
+                };
+
+                reader.readAsDataURL(file);
+            }
+        }
+    });
+
+    function openImage(src) {
+        document.getElementById("popupImg").src = src;
+        document.getElementById("imgPopup").style.display = "flex";
+    }
+
+    function copyText(text) {
+        navigator.clipboard.writeText(text)
+            .then(() => alert("Copied!"));
+    }
+
+    async function copyImage(base64Image) {
+        try {
+            const response = await fetch(base64Image);
+            const blob = await response.blob();
+
+            const item = new ClipboardItem({ [blob.type]: blob });
+
+            await navigator.clipboard.write([item]);
+
+            alert("Image copied successfully!");
+        } catch (err) {
+            alert("Your browser blocked image copy. Opening...");
+            window.open(base64Image, "_blank");
+        }
+    }
+
+    document.getElementById("addSectionBtn").onclick = addSection;
+
+    render();
+</script>
+
+</body>
+</html>
